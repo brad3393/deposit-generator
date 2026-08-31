@@ -202,6 +202,13 @@
       </div>
 
       <div class="form-group">
+        <label for="stateSelect">Rental Property State</label>
+        <select id="stateSelect" required>
+          <option value="">Select a state...</option>
+        </select>
+      </div>
+
+      <div class="form-group">
         <label for="rentalAddress">Rental Property Address</label>
         <input type="text" id="rentalAddress" placeholder="e.g. 123 Main St, Apt 4B" required>
       </div>
@@ -212,23 +219,233 @@
       </div>
 
       <div class="form-group">
+        <label for="landlordAddress">Landlord's Mailing Address</label>
+        <input type="text" id="landlordAddress" placeholder="e.g. 456 Business Rd, Columbus, OH" required>
+      </div>
+
+      <div class="form-group">
         <label for="depositAmount">Security Deposit Amount Paid ($)</label>
         <input type="number" id="depositAmount" placeholder="1000" min="0" required>
+      </div>
+
+      <div class="form-group">
+        <label for="moveOutDate">Move-Out Date</label>
+        <input type="date" id="moveOutDate" required>
+      </div>
+
+      <div class="form-group">
+        <label for="forwardingAddress">Forwarding Address (where landlord should send the deposit)</label>
+        <input type="text" id="forwardingAddress" placeholder="e.g. 789 New St, Apt 2, Columbus, OH" required>
       </div>
 
       <button type="submit" class="btn-submit">Generate Letter Preview →</button>
     </form>
   </div>
 
+  <div class="form-section" id="previewSection" style="display:none; margin-top:24px;">
+    <h2>Your Letter Preview</h2>
+    <p id="previewNote" style="color: var(--muted); font-size: 0.9rem; margin-bottom: 16px;">Here's your letter. The first few lines are visible for free — pay to unlock and print/download the full letter.</p>
+    <div id="letterPreview" style="background:#fbfaf7; border:1px solid var(--border); border-radius:6px; padding:20px; font-family: Georgia, serif; white-space: pre-wrap; line-height:1.7; max-height:180px; overflow:hidden; position:relative;"></div>
+    <div style="text-align:center; margin-top:16px;">
+      <button id="unlockBtn" class="btn-submit" style="width:auto; padding:14px 32px;">Unlock Full Letter — $2.00</button>
+      <button id="downloadBtn" class="btn-submit" style="width:auto; padding:14px 32px; display:none;">Download Letter</button>
+    </div>
+  </div>
+
   <footer>
-    <p>Disclaimer: This tool generates self-help legal demand letters based on publicly available state statutes. It does not constitute formal legal representation.</p>
+    <p>Disclaimer: This tool generates self-help legal demand letters based on publicly available state statutes. It does not constitute formal legal representation. Laws change — always verify current statutes for your state before relying on this letter.</p>
   </footer>
 </div>
 
 <script>
+  // State law data: deadline (days), penalty description, statute citation.
+  // Sourced from public state-law summaries, cross-checked across multiple sources (2026).
+  // NOTE: laws change — verify current statute text before relying on this for a real dispute.
+  const STATE_LAW = {
+    AL: { name: "Alabama", deadline: "60 days", penalty: "twice the amount wrongfully withheld, plus court costs", statute: "Ala. Code § 35-9A-201" },
+    AK: { name: "Alaska", deadline: "14 days (no deductions) or 30 days (with deductions)", penalty: "twice the amount wrongfully withheld, plus attorney fees and court costs", statute: "Alaska Stat. § 34.03.070" },
+    AZ: { name: "Arizona", deadline: "14 business days", penalty: "twice the amount wrongfully withheld", statute: "Ariz. Rev. Stat. § 33-1321" },
+    AR: { name: "Arkansas", deadline: "60 days", penalty: "twice the amount wrongfully withheld, plus attorney fees and court costs", statute: "Ark. Code § 18-16-305" },
+    CA: { name: "California", deadline: "21 days", penalty: "up to twice the deposit in damages for bad-faith withholding", statute: "Cal. Civ. Code § 1950.5" },
+    CO: { name: "Colorado", deadline: "30 days (up to 60 if the lease allows)", penalty: "three times the amount wrongfully withheld, plus attorney fees and costs", statute: "Colo. Rev. Stat. § 38-12-103" },
+    CT: { name: "Connecticut", deadline: "21 days (or 15 days after receiving my forwarding address)", penalty: "twice the deposit, plus court costs", statute: "Conn. Gen. Stat. § 47a-21" },
+    DE: { name: "Delaware", deadline: "20 days", penalty: "twice the amount wrongfully withheld, plus court costs", statute: "Del. Code tit. 25 § 5514" },
+    FL: { name: "Florida", deadline: "15 days (no deductions) or 30 days written notice (with deductions)", penalty: "forfeiture of the right to any deductions, plus court costs and attorney fees", statute: "Fla. Stat. § 83.49" },
+    GA: { name: "Georgia", deadline: "30 days", penalty: "three times the amount wrongfully withheld, plus attorney fees, for bad-faith withholding", statute: "Ga. Code § 44-7-33" },
+    HI: { name: "Hawaii", deadline: "14 days", penalty: "up to three times the deposit, plus court costs, for willful failure to return", statute: "Haw. Rev. Stat. § 521-44" },
+    ID: { name: "Idaho", deadline: "21 days (up to 30 by agreement)", penalty: "up to three times the deposit, or attorney fees, for wrongful withholding", statute: "Idaho Code § 6-321" },
+    IL: { name: "Illinois", deadline: "30 days (with deductions) or 45 days (no deductions)", penalty: "twice the deposit, plus court costs and attorney fees, for bad-faith withholding", statute: "765 ILCS 710/1" },
+    IN: { name: "Indiana", deadline: "45 days", penalty: "the full deposit, plus attorney fees and court costs", statute: "Ind. Code § 32-31-3-12" },
+    IA: { name: "Iowa", deadline: "30 days", penalty: "up to twice the monthly rent, plus actual damages and attorney fees", statute: "Iowa Code § 562A.12" },
+    KS: { name: "Kansas", deadline: "30 days", penalty: "one and a half times the amount wrongfully withheld", statute: "Kan. Stat. § 58-2550" },
+    KY: { name: "Kentucky", deadline: "60 days", penalty: "the amount wrongfully withheld", statute: "Ky. Rev. Stat. § 383.580" },
+    LA: { name: "Louisiana", deadline: "30 days", penalty: "twice the amount wrongfully withheld or $300, whichever is greater, plus court costs and attorney fees", statute: "La. Stat. tit. 9 § 3251" },
+    ME: { name: "Maine", deadline: "21 days (at-will tenancy) or 30 days (written lease)", penalty: "twice the amount wrongfully withheld, plus attorney fees and court costs", statute: "14 Me. Rev. Stat. § 6033" },
+    MD: { name: "Maryland", deadline: "45 days", penalty: "up to three times the amount wrongfully withheld, plus attorney fees", statute: "Md. Code, Real Prop. § 8-203" },
+    MA: { name: "Massachusetts", deadline: "30 days", penalty: "three times the amount wrongfully withheld plus 5% interest, court costs, and attorney fees", statute: "Mass. Gen. Laws ch. 186 § 15B" },
+    MI: { name: "Michigan", deadline: "30 days", penalty: "twice the amount wrongfully withheld", statute: "Mich. Comp. Laws § 554.601" },
+    MN: { name: "Minnesota", deadline: "21 days", penalty: "twice the amount wrongfully withheld plus up to $500 for bad-faith withholding", statute: "Minn. Stat. § 504B.178" },
+    MS: { name: "Mississippi", deadline: "45 days", penalty: "$200 plus actual damages, for bad-faith withholding", statute: "Miss. Code § 89-8-21" },
+    MO: { name: "Missouri", deadline: "30 days", penalty: "twice the amount wrongfully withheld", statute: "Mo. Rev. Stat. § 535.300" },
+    MT: { name: "Montana", deadline: "10 days (no deductions) or 30 days (with deductions)", penalty: "the amount wrongfully withheld, plus attorney fees", statute: "Mont. Code § 70-25-202" },
+    NE: { name: "Nebraska", deadline: "14 days", penalty: "the amount due plus up to one month's rent or twice the deposit for bad-faith withholding", statute: "Neb. Rev. Stat. § 76-1416" },
+    NV: { name: "Nevada", deadline: "30 days", penalty: "up to twice the full deposit", statute: "Nev. Rev. Stat. § 118A.242" },
+    NH: { name: "New Hampshire", deadline: "30 days", penalty: "up to three times the damages, plus court costs and attorney fees, for willful withholding", statute: "N.H. Rev. Stat. § 540-A:7" },
+    NJ: { name: "New Jersey", deadline: "30 days", penalty: "twice the amount wrongfully withheld, plus attorney fees and court costs", statute: "N.J. Stat. § 46:8-21.1" },
+    NM: { name: "New Mexico", deadline: "30 days", penalty: "forfeiture of the right to withhold any amount, plus a $250 penalty and court costs", statute: "N.M. Stat. § 47-8-18" },
+    NY: { name: "New York", deadline: "14 days", penalty: "up to twice the deposit for willful withholding", statute: "N.Y. Gen. Oblig. Law § 7-108" },
+    NC: { name: "North Carolina", deadline: "30 days", penalty: "the full deposit, plus attorney fees, for willful withholding", statute: "N.C. Gen. Stat. § 42-50" },
+    ND: { name: "North Dakota", deadline: "30 days", penalty: "three times the amount wrongfully withheld, plus court costs", statute: "N.D. Cent. Code § 47-16-07.1" },
+    OH: { name: "Ohio", deadline: "30 days", penalty: "twice the amount wrongfully withheld, plus attorney fees", statute: "Ohio Rev. Code § 5321.16" },
+    OK: { name: "Oklahoma", deadline: "45 days", penalty: "the amount due, plus attorney fees and court costs", statute: "Okla. Stat. tit. 41 § 115" },
+    OR: { name: "Oregon", deadline: "31 days", penalty: "twice the amount wrongfully withheld, plus attorney fees and costs, for bad-faith withholding", statute: "Or. Rev. Stat. § 90.300" },
+    PA: { name: "Pennsylvania", deadline: "30 days", penalty: "twice the amount wrongfully withheld", statute: "68 Pa. Stat. § 250.512" },
+    RI: { name: "Rhode Island", deadline: "20 days", penalty: "twice the amount wrongfully withheld, plus attorney fees", statute: "R.I. Gen. Laws § 34-18-19" },
+    SC: { name: "South Carolina", deadline: "30 days", penalty: "three times the amount wrongfully withheld, plus attorney fees", statute: "S.C. Code § 27-40-410" },
+    SD: { name: "South Dakota", deadline: "14 days", penalty: "the full deposit, plus up to $200, for bad-faith withholding", statute: "S.D. Codified Laws § 43-32-24" },
+    TN: { name: "Tennessee", deadline: "a reasonable time (no fixed statutory deadline)", penalty: "the amount wrongfully withheld under ordinary breach-of-contract principles", statute: "Tenn. Code § 66-28-301" },
+    TX: { name: "Texas", deadline: "30 days", penalty: "three times the amount wrongfully withheld, plus $100 and attorney fees, for bad-faith withholding", statute: "Tex. Prop. Code § 92.103" },
+    UT: { name: "Utah", deadline: "30 days", penalty: "the full deposit plus $100", statute: "Utah Code § 57-17-3" },
+    VT: { name: "Vermont", deadline: "14 days", penalty: "twice the amount wrongfully withheld, plus attorney fees and court costs, for willful withholding", statute: "Vt. Stat. tit. 9 § 4461" },
+    VA: { name: "Virginia", deadline: "45 days", penalty: "the amount due plus damages and attorney fees, for willful withholding", statute: "Va. Code § 55.1-1226" },
+    WA: { name: "Washington", deadline: "30 days", penalty: "up to twice the deposit, plus attorney fees and court costs, for intentional withholding", statute: "Wash. Rev. Code § 59.18.280" },
+    DC: { name: "Washington D.C.", deadline: "45 days (or 75 days if deductions are claimed)", penalty: "up to three times the deposit, plus interest and court costs, for bad-faith withholding", statute: "D.C. Mun. Regs. tit. 14 § 14-308" },
+    WV: { name: "West Virginia", deadline: "60 days (or 45 days after the next tenant moves in, whichever is first)", penalty: "two and a half times the amount wrongfully withheld, plus court costs", statute: "W. Va. Code § 37-6A-1" },
+    WI: { name: "Wisconsin", deadline: "21 days", penalty: "twice the amount wrongfully withheld, plus court costs", statute: "Wis. Admin. Code ATCP § 134.06" },
+    WY: { name: "Wyoming", deadline: "15 days after receiving my forwarding address (plus 30 more days if damage deductions are claimed)", penalty: "the full deposit, plus court costs", statute: "Wyo. Stat. § 1-21-1208" }
+  };
+
+  // Populate state dropdown
+  const stateSelect = document.getElementById('stateSelect');
+  Object.keys(STATE_LAW).sort((a, b) => STATE_LAW[a].name.localeCompare(STATE_LAW[b].name)).forEach(code => {
+    const opt = document.createElement('option');
+    opt.value = code;
+    opt.textContent = STATE_LAW[code].name;
+    stateSelect.appendChild(opt);
+  });
+
+  function formatDate(dateStr) {
+    if (!dateStr) return '';
+    const d = new Date(dateStr + 'T00:00:00');
+    return d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  }
+
+  function buildLetter(data) {
+    const law = STATE_LAW[data.state];
+    const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    return `${data.tenantName}
+${data.forwardingAddress}
+${data.tenantEmail}
+
+${today}
+
+${data.landlordName}
+${data.landlordAddress}
+
+RE: Demand for Return of Security Deposit — ${data.rentalAddress}
+
+Dear ${data.landlordName},
+
+I am writing regarding the security deposit of $${data.depositAmount} I paid for the rental property located at ${data.rentalAddress}. I vacated this property on ${formatDate(data.moveOutDate)} and have not received my deposit back or an itemized statement of deductions.
+
+Under ${law.statute}, landlords in ${law.name} are required to return a tenant's security deposit, or provide an itemized statement of any deductions, within ${law.deadline} of the end of the tenancy. That deadline has now passed.
+
+If my deposit is not returned in full within 10 days of the date of this letter, I intend to pursue all remedies available to me under ${law.name} law, which may include recovery of ${law.penalty}.
+
+Please send my full deposit of $${data.depositAmount}, or a written itemized statement of any lawful deductions, to the forwarding address listed above.
+
+I look forward to resolving this matter promptly and without the need for further legal action.
+
+Sincerely,
+${data.tenantName}
+${data.tenantEmail}`;
+  }
+
+  // TEST MODE payment link. Swap this for the live link before charging real customers.
+  const PAYMENT_LINK_URL = 'https://buy.stripe.com/test_3cI9ANaNL9j29Ed7Xw4Ja00';
+
+  let currentLetter = '';
+  const previewBox = document.getElementById('letterPreview');
+  const unlockBtn = document.getElementById('unlockBtn');
+  const downloadBtn = document.getElementById('downloadBtn');
+  const previewNote = document.getElementById('previewNote');
+
+  function showLocked() {
+    previewBox.style.maxHeight = '180px';
+    unlockBtn.style.display = 'inline-block';
+    downloadBtn.style.display = 'none';
+    previewNote.textContent = "Here's your letter. The first few lines are visible for free — pay to unlock and print/download the full letter.";
+  }
+
+  function showUnlocked() {
+    previewBox.style.maxHeight = 'none';
+    unlockBtn.style.display = 'none';
+    downloadBtn.style.display = 'inline-block';
+    previewNote.textContent = "Payment received — your full letter is unlocked below.";
+  }
+
+  function renderLetter(data) {
+    currentLetter = buildLetter(data);
+    previewBox.textContent = currentLetter;
+    document.getElementById('previewSection').style.display = 'block';
+  }
+
   document.getElementById('letterForm').addEventListener('submit', function(e) {
     e.preventDefault();
-    alert('Details saved! Move to the preview section.');
+    const data = {
+      tenantName: document.getElementById('tenantName').value,
+      tenantEmail: document.getElementById('tenantEmail').value,
+      state: document.getElementById('stateSelect').value,
+      rentalAddress: document.getElementById('rentalAddress').value,
+      landlordName: document.getElementById('landlordName').value,
+      landlordAddress: document.getElementById('landlordAddress').value,
+      depositAmount: document.getElementById('depositAmount').value,
+      moveOutDate: document.getElementById('moveOutDate').value,
+      forwardingAddress: document.getElementById('forwardingAddress').value
+    };
+
+    if (!data.state) {
+      alert('Please select a state.');
+      return;
+    }
+
+    localStorage.setItem('depositLetterData', JSON.stringify(data));
+    localStorage.removeItem('depositLetterPaid');
+
+    renderLetter(data);
+    showLocked();
+    document.getElementById('previewSection').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  unlockBtn.addEventListener('click', function() {
+    window.location.href = PAYMENT_LINK_URL;
+  });
+
+  downloadBtn.addEventListener('click', function() {
+    const blob = new Blob([currentLetter], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'security-deposit-demand-letter.txt';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  window.addEventListener('DOMContentLoaded', function() {
+    const params = new URLSearchParams(window.location.search);
+    const savedData = localStorage.getItem('depositLetterData');
+
+    if (params.get('paid') === 'true' && savedData) {
+      localStorage.setItem('depositLetterPaid', 'true');
+      const data = JSON.parse(savedData);
+      renderLetter(data);
+      showUnlocked();
+      document.getElementById('previewSection').scrollIntoView({ behavior: 'smooth' });
+    } else if (localStorage.getItem('depositLetterPaid') === 'true' && savedData) {
+      const data = JSON.parse(savedData);
+      renderLetter(data);
+      showUnlocked();
+    }
   });
 </script>
 
